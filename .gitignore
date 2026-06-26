@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.db
+url_cache.json
+
+# Node
+node_modules/
+dist/
+
+# Env
+.env
+*.env
