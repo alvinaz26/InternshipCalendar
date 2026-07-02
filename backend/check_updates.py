@@ -87,6 +87,13 @@ def check_existing_urls():
             cache[url] = h
             print("🔴 CHANGED")
             changed.append((company, role, url))
+            # Flag it in the database so the UI shows the red indicator
+            flag_conn = sqlite3.connect(DB_PATH)
+            flag_conn.execute(
+                "UPDATE internships SET has_update = 1 WHERE link = ?", (url,)
+            )
+            flag_conn.commit()
+            flag_conn.close()
         else:
             print("✅ no change")
 

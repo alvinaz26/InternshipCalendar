@@ -12,6 +12,7 @@ class InternshipCreate(BaseModel):
     tags: Optional[str] = None
     notes: Optional[str] = None
     location: Optional[str] = None
+    has_update: Optional[int] = 0
 
 
 class InternshipUpdate(BaseModel):
@@ -24,6 +25,7 @@ class InternshipUpdate(BaseModel):
     tags: Optional[str] = None
     notes: Optional[str] = None
     location: Optional[str] = None
+    has_update: Optional[int] = None
 
 
 class InternshipOut(BaseModel):
@@ -37,3 +39,4 @@ class InternshipOut(BaseModel):
     tags: Optional[str]
     notes: Optional[str]
     location: Optional[str]
+    has_update: Optional[int]

@@ -32,11 +32,11 @@ def create(data: InternshipCreate):
     conn = get_connection()
     cursor = conn.execute(
         """
-        INSERT INTO internships (company, role, deadline, posting_date, link, status, tags, notes, location)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO internships (company, role, deadline, posting_date, link, status, tags, notes, location, has_update)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (data.company, data.role, data.deadline, data.posting_date,
-         data.link, data.status, data.tags, data.notes, data.location)
+         data.link, data.status, data.tags, data.notes, data.location, 0)
     )
     conn.commit()
     row = conn.execute("SELECT * FROM internships WHERE id = ?", (cursor.lastrowid,)).fetchone()
@@ -58,12 +58,12 @@ def update(id: int, data: InternshipUpdate):
     conn.execute(
         """
         UPDATE internships
-        SET company=?, role=?, deadline=?, posting_date=?, link=?, status=?, tags=?, notes=?, location=?
+        SET company=?, role=?, deadline=?, posting_date=?, link=?, status=?, tags=?, notes=?, location=?, has_update=?
         WHERE id=?
         """,
         (updated["company"], updated["role"], updated["deadline"], updated["posting_date"],
          updated["link"], updated["status"], updated["tags"], updated["notes"],
-         updated.get("location"), id)
+         updated.get("location"), updated.get("has_update", 0), id)
     )
     conn.commit()
     row = conn.execute("SELECT * FROM internships WHERE id = ?", (id,)).fetchone()

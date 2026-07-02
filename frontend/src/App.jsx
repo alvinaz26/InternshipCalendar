@@ -87,6 +87,11 @@ export default function App() {
     setInternships((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
   }
 
+  async function dismissUpdate(id) {
+    const updated = await updateInternship(id, { has_update: 0 });
+    setInternships((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+  }
+
   async function handleDelete(id) {
     if (!confirm("Delete this internship?")) return;
     await deleteInternship(id);
@@ -152,6 +157,11 @@ export default function App() {
   return (
     <div className="app">
       <UrgentAlerts internships={internships} />
+      {internships.filter(i => i.has_update).length > 0 && (
+        <div className="update-banner">
+          🚩 {internships.filter(i => i.has_update).length} internship page(s) changed since last check — look for the 🚩 flag in the table. Click the flag to dismiss after reviewing.
+        </div>
+      )}
 
       <header>
         <div className="header-top">
@@ -220,9 +230,20 @@ export default function App() {
               <tr key={i.id} className={daysUntil(i.deadline) !== null && daysUntil(i.deadline) <= 14 && daysUntil(i.deadline) >= 0 && i.status !== "ignored" ? "row-urgent" : ""}>
                 <td>{i.company}</td>
                 <td>
-                  {i.link
-                    ? <a href={i.link} target="_blank" rel="noreferrer">{i.role}</a>
-                    : i.role}
+                  <span className="role-cell">
+                    {i.link
+                      ? <a href={i.link} target="_blank" rel="noreferrer">{i.role}</a>
+                      : i.role}
+                    {i.has_update ? (
+                      <span
+                        className="update-flag"
+                        title="Page changed — review and update manually. Click to dismiss."
+                        onClick={() => dismissUpdate(i.id)}
+                      >
+                        🚩
+                      </span>
+                    ) : null}
+                  </span>
                 </td>
                 <td>{i.location ?? "—"}</td>
                 <td>{i.posting_date ?? "—"}</td>

@@ -26,10 +26,12 @@ def init_db():
             location     TEXT
         )
     """)
-    # Add location column if it doesn't exist (for existing databases)
-    try:
-        conn.execute("ALTER TABLE internships ADD COLUMN location TEXT")
-    except Exception:
-        pass
+    # Add columns if they don't exist (for existing databases)
+    for col in ["ALTER TABLE internships ADD COLUMN location TEXT",
+                "ALTER TABLE internships ADD COLUMN has_update INTEGER DEFAULT 0"]:
+        try:
+            conn.execute(col)
+        except Exception:
+            pass
     conn.commit()
     conn.close()
