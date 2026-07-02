@@ -2,16 +2,15 @@
 Internship Update Checker (Option A — no API key required)
 
 What it does:
-  1. Checks each internship URL in your database for page changes
-  2. Searches DuckDuckGo for new freshman internships
-  3. Prints a report — nothing is auto-added, you review first
+  1. Fetches all internships from the Railway API
+  2. Checks each URL for page changes
+  3. Flags changed internships via the Railway API (shows 🚩 on public site)
+  4. Searches DuckDuckGo for new freshman internships
 
 Run it:   python check_updates.py
 Schedule: Use Windows Task Scheduler to run it daily
 """
 
-import sqlite3
-import os
 import hashlib
 import json
 import datetime
@@ -19,8 +18,8 @@ import time
 import requests
 from urllib.parse import quote_plus
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "internships.db")
-CACHE_PATH = os.path.join(os.path.dirname(__file__), "url_cache.json")
+API = "https://internshipcalendar-production.up.railway.app"
+CACHE_PATH = "url_cache.json"
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
@@ -35,13 +34,14 @@ NEW_INTERNSHIP_QUERIES = [
 ]
 
 
-# ── URL change detection ────────────────────────────────────────────────────
+# ── Cache ───────────────────────────────────────────────────────────────────
 
 def load_cache():
-    if os.path.exists(CACHE_PATH):
+    try:
         with open(CACHE_PATH) as f:
             return json.load(f)
-    return {}
+    except Exception:
+        return {}
 
 
 def save_cache(cache):
@@ -49,30 +49,49 @@ def save_cache(cache):
         json.dump(cache, f, indent=2)
 
 
+# ── URL change detection ────────────────────────────────────────────────────
+
 def page_hash(url):
     try:
         r = requests.get(url, headers=HEADERS, timeout=10)
         return hashlib.md5(r.text.encode()).hexdigest()
-    except Exception as e:
+    except Exception:
         return None
 
 
 def check_existing_urls():
-    conn = sqlite3.connect(DB_PATH)
-    rows = conn.execute("SELECT id, company, role, link FROM internships WHERE link IS NOT NULL").fetchall()
-    conn.close()
+    print(f"\n{'='*60}")
+    print("FETCHING INTERNSHIPS FROM RAILWAY API")
+    print(f"{'='*60}")
+
+    try:
+        r = requests.get(f"{API}/internships/", timeout=15)
+        internships = r.json()
+        print(f"  Fetched {len(internships)} internships.")
+    except Exception as e:
+        print(f"  ❌ Could not reach API: {e}")
+        return []
 
     cache = load_cache()
     changed = []
     unreachable = []
 
     print(f"\n{'='*60}")
-    print(f"CHECKING {len(rows)} INTERNSHIP URLS FOR CHANGES")
+    print(f"CHECKING {len(internships)} INTERNSHIP URLS FOR CHANGES")
     print(f"{'='*60}")
 
-    for id_, company, role, url in rows:
+    for item in internships:
+        id_ = item["id"]
+        company = item["company"]
+        role = item["role"]
+        url = item.get("link")
+
+        if not url:
+            continue
+
         print(f"  Checking {company} — {role[:40]}...", end=" ", flush=True)
         h = page_hash(url)
+
         if h is None:
             print("⚠️  unreachable")
             unreachable.append((company, role, url))
@@ -87,23 +106,25 @@ def check_existing_urls():
             cache[url] = h
             print("🔴 CHANGED")
             changed.append((company, role, url))
-            # Flag it in the database so the UI shows the red indicator
-            flag_conn = sqlite3.connect(DB_PATH)
-            flag_conn.execute(
-                "UPDATE internships SET has_update = 1 WHERE link = ?", (url,)
-            )
-            flag_conn.commit()
-            flag_conn.close()
+            # Flag it via the Railway API so the public site shows 🚩
+            try:
+                requests.patch(
+                    f"{API}/internships/{id_}",
+                    json={"has_update": 1},
+                    timeout=10
+                )
+            except Exception as e:
+                print(f"       ⚠️  Could not flag via API: {e}")
         else:
             print("✅ no change")
 
-        time.sleep(0.8)  # be polite to servers
+        time.sleep(0.8)
 
     save_cache(cache)
 
     print(f"\n{'─'*60}")
     if changed:
-        print(f"🔴 {len(changed)} PAGE(S) CHANGED — review these manually:")
+        print(f"🔴 {len(changed)} PAGE(S) CHANGED — review these on the app:")
         for company, role, url in changed:
             print(f"   • {company} — {role}")
             print(f"     {url}")
@@ -111,7 +132,7 @@ def check_existing_urls():
         print("✅ No changes detected on any tracked pages.")
 
     if unreachable:
-        print(f"\n⚠️  {len(unreachable)} URL(S) UNREACHABLE (may be down or blocking bots):")
+        print(f"\n⚠️  {len(unreachable)} URL(S) UNREACHABLE:")
         for company, role, url in unreachable:
             print(f"   • {company} — {url}")
 
@@ -124,14 +145,11 @@ def search_duckduckgo(query):
     try:
         url = f"https://html.duckduckgo.com/html/?q={quote_plus(query)}"
         r = requests.get(url, headers=HEADERS, timeout=10)
-        results = []
-        # Parse result snippets from the HTML response
         from html.parser import HTMLParser
 
         class DDGParser(HTMLParser):
             def __init__(self):
                 super().__init__()
-                self.in_result = False
                 self.results = []
                 self.current = {}
                 self.capture = None
@@ -163,13 +181,6 @@ def search_duckduckgo(query):
 
 
 def search_for_new_internships():
-    conn = sqlite3.connect(DB_PATH)
-    existing = set(
-        row[0].lower() + row[1].lower()
-        for row in conn.execute("SELECT company, role FROM internships").fetchall()
-    )
-    conn.close()
-
     print(f"\n{'='*60}")
     print("SEARCHING FOR NEW INTERNSHIPS")
     print(f"{'='*60}")
@@ -179,19 +190,16 @@ def search_for_new_internships():
         print(f"\n  Query: {query[:60]}...")
         results = search_duckduckgo(query)
         for r in results:
-            title = r.get("title", "")
-            url = r.get("url", "")
-            snippet = r.get("snippet", "")
-            all_results.append({"title": title, "url": url, "snippet": snippet})
-            print(f"  → {title[:70]}")
+            all_results.append(r)
+            print(f"  → {r.get('title', '')[:70]}")
         time.sleep(1.5)
 
     print(f"\n{'─'*60}")
-    print(f"POTENTIAL NEW OPPORTUNITIES FOUND ({len(all_results)} results)")
-    print("Review these manually and use '+ Add Internship' in the app to add any that look relevant:\n")
+    print(f"POTENTIAL NEW OPPORTUNITIES ({len(all_results)} results)")
+    print("Review and add any relevant ones via '+ Add Internship' on the app:\n")
     for i, r in enumerate(all_results, 1):
-        print(f"  {i}. {r['title']}")
-        print(f"     {r['url']}")
+        print(f"  {i}. {r.get('title', '')}")
+        print(f"     {r.get('url', '')}")
         if r.get("snippet"):
             print(f"     {r['snippet'][:120]}")
         print()
@@ -202,10 +210,11 @@ def search_for_new_internships():
 if __name__ == "__main__":
     print(f"\nInternship Update Checker")
     print(f"Run at: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}")
+    print(f"API:    {API}")
 
-    changed = check_existing_urls()
+    check_existing_urls()
     search_for_new_internships()
 
     print(f"\n{'='*60}")
-    print("DONE. Use the app to make any updates you find.")
+    print(f"DONE. Check https://internship-calendar.vercel.app for 🚩 flags.")
     print(f"{'='*60}\n")
