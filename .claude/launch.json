@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "codequest",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["codequest/app.py"],
+      "port": 5050,
+      "autoPort": true
+    }
+  ]
+}
